@@ -107,6 +107,19 @@ test('OK geometry works mirrored, rotated and at different scales', () => {
   }
 });
 
+test('OK tolerates noisy fingertip depth and a nearly straight index finger', () => {
+  const noisy = okayLandmarks(); noisy[4].z = .3;
+  assert.equal(isOkayPose(noisy), true);
+  const natural = okayLandmarks();
+  natural[6] = { x: .35, y: .60, z: 0 };
+  natural[7] = { x: .35, y: .58, z: 0 };
+  assert.equal(isOkayPose(natural), true);
+  assert.equal(isOkayPose(openPalmLandmarks()), false);
+  const curled = okayLandmarks();
+  for (const base of [9, 13, 17]) curled[base + 3] = { ...curled[base], y: curled[base].y + .03 };
+  assert.equal(isOkayPose(curled), false);
+});
+
 test('all ten commands can be selected and pass the same stable-hold gate', () => {
   const results = [
     ...['Open_Palm','Thumb_Up','Thumb_Down','Pointing_Up','Closed_Fist','Victory','ILoveYou'].map(name => modelResult(name)),

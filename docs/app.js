@@ -1,4 +1,4 @@
-import { COMMANDS, GestureGate, selectCommand } from './recognition.js?v=11';
+import { COMMANDS, GestureGate, selectCommand } from './recognition.js?v=12';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
@@ -158,4 +158,5 @@ for (const [name, command] of Object.entries(COMMANDS)) {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); if ('speechSynthesis' in window) speechSynthesis.cancel(); } });
 window.addEventListener('pagehide', stopCamera);
+
 

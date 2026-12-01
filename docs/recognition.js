@@ -36,18 +36,22 @@ export function isOpenPalmPose(points) {
 // The supplied model has seven poses. OK uses hand geometry; two-hand commands
 // combine model results. These are application commands, not sign-language translation.
 export function isOkayPose(points) {
-  if (!Array.isArray(points) || points.length !== 21 || points.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || (p.z !== undefined && !Number.isFinite(p.z)))) return false;
-  const width = distance(points[5], points[17]);
-  if (width < 1e-5 || distance(points[4], points[8]) > width * 0.5) return false;
-  if (angle(points[5], points[6], points[8]) >= 165) return false;
-  // A relaxed ring/little finger is common in a real OK pose. Require two
-  // extended outer fingers, instead of three perfectly straight fingers.
-  const extended = [9, 13, 17].filter(base =>
-    angle(points[base], points[base + 1], points[base + 2]) > 135 &&
-    angle(points[base + 1], points[base + 2], points[base + 3]) > 120 &&
-    distance(points[base + 3], points[0]) > distance(points[base + 1], points[0]) * 1.03
-  );
-  return extended.length >= 2;
+  if (!validHand(points)) return false;
+  const matches = p => {
+    const width = distance(p[5], p[17]);
+    const palmLength = distance(p[0], p[9]);
+    if (width < 1e-5 || width < palmLength * 0.35) return false;
+    if (distance(p[4], p[8]) > width * 0.65) return false;
+    // Reach from the knuckle is more tolerant of natural finger curves than
+    // several exact joint-angle checks. A fist or V still lacks two outer fingers.
+    return [9, 13, 17].filter(base =>
+      distance(p[base + 3], p[base]) > distance(p[base + 1], p[base]) * 1.35 &&
+      distance(p[base + 3], p[0]) > distance(p[base], p[0]) * 1.1
+    ).length >= 2;
+  };
+  // Thumb/index contact can have noisy predicted depth because the tips occlude
+  // each other. Also check the visible projection, without changing other poses.
+  return matches(points) || matches(points.map(p => ({ x: p.x, y: p.y, z: 0 })));
 }
 
 export function selectCommand(result = {}) {
