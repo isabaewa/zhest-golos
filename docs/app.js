@@ -1,4 +1,4 @@
-import { COMMANDS, GestureGate, selectCommand } from './recognition.js?v=10';
+import { COMMANDS, GestureGate, selectCommand } from './recognition.js?v=11';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
@@ -50,7 +50,7 @@ async function loadModel() {
     // Version pinned so JS and WASM always match. No video frames leave the browser.
     vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs');
     const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm');
-    const options = { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.6 };
+    const options = { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 };
     try { model = await vision.GestureRecognizer.createFromOptions(fileset, options); }
     catch { options.baseOptions.delegate = 'CPU'; model = await vision.GestureRecognizer.createFromOptions(fileset, options); }
     return model;
@@ -111,7 +111,8 @@ function tick(now) {
       drawHands(result.landmarks || []);
       const detected = selectCommand(result), name = detected?.name, score = detected?.score || 0;
       const state = gate.update(name, score, now); progress(state.progress);
-      $('confidence').textContent = detected ? detected.kind === 'geometry' ? 'Контур пальцев' : detected.kind === 'pair' ? 'Две руки' : `${Math.round(score * 100)}%` : '';
+      const handCount = result.landmarks?.length || 0;
+      $('confidence').textContent = detected ? detected.kind === 'geometry' ? 'Контур пальцев' : detected.kind === 'pair' ? 'Две руки' : `${Math.round(score * 100)}% · 1 рука` : handCount ? `Вижу рук: ${handCount}` : '';
       $('hint').textContent = state.holding ? 'Распознано. Уберите руку для повтора' : detected ? `Удерживайте: «${COMMANDS[name].phrase}»` : result.landmarks?.length === 2 ? 'Покажите две ладони или два кулака' : result.landmarks?.length ? 'Покажите один из десяти жестов ниже' : 'Покажите руку целиком в кадре';
       if (state.confirmed) emit(state.confirmed, 'Распознано камерой');
     } catch { stopCamera(); showError('Распознавание прервалось. Включите камеру снова. Если ошибка повторяется, попробуйте другой браузер.'); return; }
@@ -157,3 +158,4 @@ for (const [name, command] of Object.entries(COMMANDS)) {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); if ('speechSynthesis' in window) speechSynthesis.cancel(); } });
 window.addEventListener('pagehide', stopCamera);
+

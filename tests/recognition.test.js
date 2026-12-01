@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMMANDS, GestureGate, isOkayPose, selectCommand } from '../docs/recognition.js';
+import { COMMANDS, GestureGate, isOkayPose, isOpenPalmPose, selectCommand } from '../docs/recognition.js';
 
 test('requires stable gesture; suppresses duplicate speech until released', () => {
   const gate = new GestureGate();
@@ -49,12 +49,46 @@ function okayLandmarks() {
   return p;
 }
 
-test('OK requires a closed thumb-index ring AND three extended fingers', () => {
+function openPalmLandmarks() {
+  const p = okayLandmarks();
+  for (let i = 0; i < 4; i++) p[5 + i] = { x: .35, y: .65 - .14 * i, z: 0 };
+  p[4] = { x: .1, y: .52, z: 0 };
+  return p;
+}
+
+test('two visible open palms work despite weak or unknown canned classifications', () => {
+  const p = openPalmLandmarks();
+  assert.equal(isOpenPalmPose(p), true);
+  assert.equal(isOpenPalmPose(okayLandmarks()), false);
+  const result = { landmarks: [p, p], gestures: [[{ categoryName: 'Open_Palm', score: .5 }], [{ categoryName: 'None', score: .9 }]] };
+  assert.equal(selectCommand(result).name, 'Two_OpenPalms');
+  const mixed = { landmarks: [p, okayLandmarks()], gestures: [[{ categoryName: 'None', score: .9 }], [{ categoryName: 'None', score: .9 }]] };
+  assert.equal(selectCommand(mixed), null);
+  const oneHand = { landmarks: [p], gestures: [[{ categoryName: 'Open_Palm', score: .9 }]] };
+  assert.equal(selectCommand(oneHand).name, 'Open_Palm');
+});
+
+test('brief recognition dropout pauses progress without cancelling two-palm confirmation', () => {
+  const gate = new GestureGate();
+  gate.update('Two_OpenPalms', 1, 0);
+  gate.update('Two_OpenPalms', 1, 400);
+  assert.equal(gate.update(null, 0, 500).progress, .4);
+  gate.update('Two_OpenPalms', 1, 600);
+  assert.equal(gate.update('Two_OpenPalms', 1, 1000).confirmed, 'Two_OpenPalms');
+  gate.reset();
+  gate.update('Two_OpenPalms', 1, 0);
+  gate.update(null, 0, 200);
+  assert.equal(gate.update('Two_OpenPalms', 1, 1000).progress, 0);
+});
+
+test('OK accepts a relaxed outer finger but rejects a ring with a closed hand', () => {
   const p = okayLandmarks();
   assert.equal(isOkayPose(p), true);
   const separated = structuredClone(p); separated[4].x -= .2;
   assert.equal(isOkayPose(separated), false);
   const curled = structuredClone(p); curled[20].y = .8;
+  assert.equal(isOkayPose(curled), true);
+  curled[16].y = .8;
   assert.equal(isOkayPose(curled), false);
   assert.equal(isOkayPose([]), false);
   const invalid = structuredClone(p); invalid[8].x = NaN;
