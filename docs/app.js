@@ -1,4 +1,4 @@
-import { COMMANDS, GestureGate } from './recognition.js';
+import { COMMANDS, GestureGate, selectCommand } from './recognition.js?v=10';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
@@ -50,7 +50,7 @@ async function loadModel() {
     // Version pinned so JS and WASM always match. No video frames leave the browser.
     vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs');
     const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm');
-    const options = { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.6 };
+    const options = { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.6 };
     try { model = await vision.GestureRecognizer.createFromOptions(fileset, options); }
     catch { options.baseOptions.delegate = 'CPU'; model = await vision.GestureRecognizer.createFromOptions(fileset, options); }
     return model;
@@ -108,26 +108,27 @@ function tick(now) {
     try {
       lastTimestamp = Math.max(now, lastTimestamp + 1);
       const result = model.recognizeForVideo(video, lastTimestamp);
-      drawHand(result.landmarks?.[0]);
-      const guess = result.gestures?.[0]?.[0], name = guess?.categoryName, score = guess?.score || 0;
+      drawHands(result.landmarks || []);
+      const detected = selectCommand(result), name = detected?.name, score = detected?.score || 0;
       const state = gate.update(name, score, now); progress(state.progress);
-      $('confidence').textContent = COMMANDS[name] && score >= 0.7 ? `${Math.round(score * 100)}%` : '';
-      $('hint').textContent = state.holding ? 'Распознано. Уберите руку для повтора' : COMMANDS[name] && score >= 0.7 ? `Удерживайте: «${COMMANDS[name].phrase}»` : result.landmarks?.length ? 'Покажите один из пяти жестов ниже' : 'Покажите руку целиком в кадре';
+      $('confidence').textContent = detected ? detected.kind === 'geometry' ? 'Контур пальцев' : detected.kind === 'pair' ? 'Две руки' : `${Math.round(score * 100)}%` : '';
+      $('hint').textContent = state.holding ? 'Распознано. Уберите руку для повтора' : detected ? `Удерживайте: «${COMMANDS[name].phrase}»` : result.landmarks?.length === 2 ? 'Покажите две ладони или два кулака' : result.landmarks?.length ? 'Покажите один из десяти жестов ниже' : 'Покажите руку целиком в кадре';
       if (state.confirmed) emit(state.confirmed, 'Распознано камерой');
     } catch { stopCamera(); showError('Распознавание прервалось. Включите камеру снова. Если ошибка повторяется, попробуйте другой браузер.'); return; }
   }
   raf = requestAnimationFrame(tick);
 }
 
-function drawHand(points) {
+function drawHands(hands) {
   canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-  if (!points) return;
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#85f3c5'; ctx.fillStyle = '#fff';
-  for (const edge of vision.GestureRecognizer.HAND_CONNECTIONS) {
-    const a = points[edge.start], b = points[edge.end];
-    ctx.beginPath(); ctx.moveTo(a.x * canvas.width, a.y * canvas.height); ctx.lineTo(b.x * canvas.width, b.y * canvas.height); ctx.stroke();
+  for (const points of hands) {
+    for (const edge of vision.GestureRecognizer.HAND_CONNECTIONS) {
+      const a = points[edge.start], b = points[edge.end];
+      ctx.beginPath(); ctx.moveTo(a.x * canvas.width, a.y * canvas.height); ctx.lineTo(b.x * canvas.width, b.y * canvas.height); ctx.stroke();
+    }
+    for (const point of points) { ctx.beginPath(); ctx.arc(point.x * canvas.width, point.y * canvas.height, 3.5, 0, Math.PI * 2); ctx.fill(); }
   }
-  for (const point of points) { ctx.beginPath(); ctx.arc(point.x * canvas.width, point.y * canvas.height, 3.5, 0, Math.PI * 2); ctx.fill(); }
 }
 
 $('start').addEventListener('click', () => {
@@ -145,6 +146,14 @@ $('sound').addEventListener('change', () => {
   $('speechNotice').textContent = '';
 });
 $('clear').addEventListener('click', () => { messages = []; renderHistory(); });
-document.querySelectorAll('[data-gesture]').forEach(el => el.addEventListener('click', () => emit(el.dataset.gesture, 'Выбрано вручную')));
+for (const [name, command] of Object.entries(COMMANDS)) {
+  const button = document.createElement('button'); button.className = 'gesture'; button.dataset.gesture = name;
+  const icon = document.createElement('span'); icon.className = 'gesture-emoji'; icon.textContent = command.emoji; icon.setAttribute('aria-hidden', 'true');
+  const content = document.createElement('span'), title = document.createElement('strong'), pose = document.createElement('small');
+  title.textContent = command.phrase; pose.textContent = command.pose; content.append(title, pose);
+  const badge = document.createElement('span'); badge.className = 'hand-badge'; badge.textContent = command.hands === 2 ? '2 руки' : '1 рука';
+  button.append(icon, content, badge); button.addEventListener('click', () => emit(name, 'Выбрано вручную'));
+  $('gestureGrid').append(button);
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); if ('speechSynthesis' in window) speechSynthesis.cancel(); } });
 window.addEventListener('pagehide', stopCamera);

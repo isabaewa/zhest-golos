@@ -7,18 +7,19 @@
   <meta name="description" content="Покажите жест — телефон произнесёт вашу просьбу. Бесплатный жестовый помощник с обработкой видео на устройстве.">
   <title>ЖестГолос — скажите жестом</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='22' fill='%23142f37'/%3E%3Ctext x='12' y='57' font-size='50'%3E✋%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header class="topbar"><a class="brand" href="./" aria-label="ЖестГолос, главная"><span class="brand-icon" aria-hidden="true">✋</span>Жест<span>Голос</span></a><span class="privacy">Обработка на вашем устройстве</span></header>
 <main>
-  <section class="intro"><div><p class="eyebrow">ПОНЯТЬ ДРУГ ДРУГА ПРОЩЕ</p><h1>Скажите <span>жестом.</span></h1><p class="lead">Покажите жест в камеру — помощник превратит его в текст и голос.</p></div><a href="#guide" class="guide-link">Как пользоваться <span aria-hidden="true">↗</span></a></section>
+  <p class="event-label">Международный день людей с инвалидностью · интерактив</p>
+  <section class="intro"><div><p class="eyebrow">ПОНЯТЬ ДРУГ ДРУГА ПРОЩЕ</p><h1>Скажите <span>жестом.</span></h1><p class="lead">Десять простых команд для людей, которым трудно говорить. Покажите жест — помощник выведет фразу и произнесёт её.</p></div><a href="#guide" class="guide-link">Все 10 жестов</a></section>
   <div class="workspace">
     <section class="camera-card" aria-label="Распознавание жестов">
       <div class="camera-top"><span id="status" role="status">Камера выключена</span><span class="device-label">ЖЕСТЫ В РЕАЛЬНОМ ВРЕМЕНИ</span></div>
       <div class="viewfinder" id="viewfinder">
         <video id="video" autoplay playsinline muted aria-label="Изображение с камеры"></video><canvas id="overlay" aria-hidden="true"></canvas>
-        <div class="placeholder" id="placeholder"><div class="hand-orbit" aria-hidden="true">✋</div><h2>Ваша рука — ваш голос</h2><p>Включите камеру и покажите<br>один из пяти жестов</p></div>
+        <div class="placeholder" id="placeholder"><div class="hand-orbit" aria-hidden="true">✋</div><h2>Ваша рука — ваш голос</h2><p>Включите камеру и покажите<br>один из десяти жестов</p></div>
         <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <span class="camera-tag" id="cameraTag">КАМЕРА ТЕЛЕФОНА ИЛИ НОУТБУКА</span>
       </div>
@@ -33,15 +34,12 @@
       <div class="tip"><span aria-hidden="true">✦</span><p>Держите руку целиком в кадре. Лучше всего работает при хорошем освещении.</p></div>
     </aside>
   </div>
-  <section id="guide" class="gesture-guide"><div class="guide-heading"><h2>Пять жестов. Простые слова.</h2><p>Удерживайте жест 1 секунду. Карточки работают и без камеры.</p></div><div class="gesture-grid">
-    <button class="gesture" data-gesture="Open_Palm"><span class="gesture-emoji" aria-hidden="true">✋</span><span><strong>Мне нужна помощь</strong><small>Раскрытая ладонь к камере</small></span><span class="try-label">Попробовать</span></button>
-    <button class="gesture" data-gesture="Thumb_Up"><span class="gesture-emoji" aria-hidden="true">👍</span><span><strong>Да</strong><small>Большой палец вверх</small></span><span class="try-label">Попробовать</span></button>
-    <button class="gesture" data-gesture="Thumb_Down"><span class="gesture-emoji" aria-hidden="true">👎</span><span><strong>Нет</strong><small>Большой палец вниз</small></span><span class="try-label">Попробовать</span></button>
-    <button class="gesture" data-gesture="Pointing_Up"><span class="gesture-emoji" aria-hidden="true">☝️</span><span><strong>У меня вопрос</strong><small>Указательный палец вверх, остальные согнуты</small></span><span class="try-label">Попробовать</span></button>
-    <button class="gesture" data-gesture="Closed_Fist"><span class="gesture-emoji" aria-hidden="true">✊</span><span><strong>Подождите</strong><small>Сжатый кулак к камере</small></span><span class="try-label">Попробовать</span></button>
-  </div><p class="convention">Это условные команды приложения. Повторить ту же команду можно, убрав руку на мгновение и показав жест снова.</p></section>
+  <section id="guide" class="gesture-guide"><div class="guide-heading"><h2>Десять жестов. Возможность общаться.</h2><p>Удерживайте жест 1 секунду. Нажмите карточку, чтобы попробовать без камеры.</p></div><div class="gesture-grid" id="gestureGrid"></div>
+  <noscript>Для камеры и карточек сообщений включите JavaScript в браузере.</noscript>
+  <p class="convention">Для команд одной рукой оставьте в кадре одну руку. Для команд «Повторите» и «Напишите» покажите обе руки целиком, не перекрывая их. Для повтора той же фразы уберите руки на мгновение.</p></section>
+  <section class="about-note" aria-label="О демонстрации"><strong>Маленький шаг к доступному общению</strong><p>Это демонстрационный помощник с десятью условными командами. Они не заменяют жестовый язык и переводчика. Люди общаются по-разному — попробуйте показать жест, прочитать сообщение или послушать его.</p></section>
   <details class="faq"><summary>Если камера не включается</summary><p>Откройте сайт по HTTPS в обычном браузере: Chrome на Android или Safari на iPhone. Разрешите камеру в настройках сайта. Если ссылка открылась внутри мессенджера, выберите «Открыть в браузере». Для первого запуска модели нужен интернет. На ноутбуке без рабочей камеры можно попробовать карточки сообщений.</p></details>
 </main>
 <footer><span class="brand footer-brand">ЖестГолос</span><p>Небольшой жест. Большая возможность быть услышанным.</p><span>Учебный прототип · 2026</span></footer>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=10"></script>
 </body></html>

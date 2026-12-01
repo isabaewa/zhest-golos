@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GestureGate } from '../docs/recognition.js';
+import { COMMANDS, GestureGate, isOkayPose, selectCommand } from '../docs/recognition.js';
 
 test('requires stable gesture; suppresses duplicate speech until released', () => {
   const gate = new GestureGate();
@@ -18,8 +18,76 @@ test('rejects uncertain and unsupported gestures and restarts confirmation on ch
   gate.update('Thumb_Down', .95, 800);
   assert.equal(gate.update('Thumb_Down', .95, 1000).confirmed, null);
   assert.equal(gate.update('Thumb_Down', .95, 1800).confirmed, 'Thumb_Down');
-  assert.equal(gate.update('Victory', .99, 3000).confirmed, null);
+  assert.equal(gate.update('Unsupported', .99, 3000).confirmed, null);
   assert.equal(gate.update('Open_Palm', .5, 5000).progress, 0);
+});
+
+const modelResult = (...names) => ({
+  gestures: names.map(categoryName => [{ categoryName, score: .95 }]),
+});
+
+test('two-hand commands take priority; a second unknown hand cannot trigger help or wait', () => {
+  assert.equal(selectCommand(modelResult('Open_Palm', 'Open_Palm')).name, 'Two_OpenPalms');
+  assert.equal(selectCommand(modelResult('Closed_Fist', 'Closed_Fist')).name, 'Two_ClosedFists');
+  assert.equal(selectCommand(modelResult('Open_Palm', 'None')), null);
+  assert.equal(selectCommand(modelResult('Open_Palm', 'Closed_Fist')), null);
+  const weak = modelResult('Open_Palm', 'Open_Palm'); weak.gestures[1][0].score = .5;
+  assert.equal(selectCommand(weak), null);
+  assert.equal(selectCommand({}), null);
+});
+
+function okayLandmarks() {
+  const p = Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 }));
+  p[0] = { x: .5, y: .9, z: 0 };
+  p[4] = { x: .35, y: .57, z: 0 };
+  p[5] = { x: .35, y: .65, z: 0 };
+  p[6] = { x: .32, y: .45, z: 0 };
+  p[7] = { x: .30, y: .5, z: 0 };
+  p[8] = { x: .35, y: .56, z: 0 };
+  for (const [base, x] of [[9, .45], [13, .55], [17, .65]])
+    for (let i = 0; i < 4; i++) p[base + i] = { x, y: .65 - .14 * i, z: 0 };
+  return p;
+}
+
+test('OK requires a closed thumb-index ring AND three extended fingers', () => {
+  const p = okayLandmarks();
+  assert.equal(isOkayPose(p), true);
+  const separated = structuredClone(p); separated[4].x -= .2;
+  assert.equal(isOkayPose(separated), false);
+  const curled = structuredClone(p); curled[20].y = .8;
+  assert.equal(isOkayPose(curled), false);
+  assert.equal(isOkayPose([]), false);
+  const invalid = structuredClone(p); invalid[8].x = NaN;
+  assert.equal(isOkayPose(invalid), false);
+  assert.equal(selectCommand({ gestures: [[{ categoryName: 'None', score: .8 }]], landmarks: [p] }).name, 'Okay');
+});
+
+test('OK geometry works mirrored, rotated and at different scales', () => {
+  const p = okayLandmarks();
+  for (const scale of [.1, 1, 3]) {
+    for (const rotation of [0, Math.PI / 3, Math.PI / 2]) {
+      const transformed = p.map(v => ({ x: scale * (v.x * Math.cos(rotation) - v.y * Math.sin(rotation)), y: scale * (v.x * Math.sin(rotation) + v.y * Math.cos(rotation)), z: v.z }));
+      assert.equal(isOkayPose(transformed), true);
+      assert.equal(isOkayPose(transformed.map(v => ({ ...v, x: -v.x }))), true);
+    }
+  }
+});
+
+test('all ten commands can be selected and pass the same stable-hold gate', () => {
+  const results = [
+    ...['Open_Palm','Thumb_Up','Thumb_Down','Pointing_Up','Closed_Fist','Victory','ILoveYou'].map(name => modelResult(name)),
+    modelResult('Closed_Fist', 'Closed_Fist'), modelResult('Open_Palm', 'Open_Palm'),
+    { landmarks: [okayLandmarks()] },
+  ];
+  assert.equal(Object.keys(COMMANDS).length, 10);
+  const selected = new Set();
+  for (const result of results) {
+    const pose = selectCommand(result); assert.ok(pose); selected.add(pose.name);
+    const gate = new GestureGate(); gate.update(pose.name, pose.score, 0);
+    assert.equal(gate.update(pose.name, pose.score, 1000).confirmed, pose.name);
+    assert.equal(gate.update(pose.name, pose.score, 2000).confirmed, null);
+  }
+  assert.equal(selected.size, 10);
 });
 test('brief detection loss does not repeat an already confirmed command', () => {
   const gate = new GestureGate();
