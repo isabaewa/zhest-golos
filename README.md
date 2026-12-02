@@ -56,3 +56,8 @@ ILY: https://www.lifeprint.com/asl101/topics/ily.htm ; изображение: h
 - https://www.un.org/en/observances/day-of-persons-with-disabilities/background
 - https://desapublications.un.org/un-desa-voice/more-from-undesa/december-2026/celebrating-20-years-convention-rights-persons
 - https://www.un.org/en/disabilitystrategy/resources
+
+
+## Фиолетовая лента
+
+В начале страницы показана фиолетовая лента как знак поддержки участников нашей акции. Это не утверждение об официальной символике ООН. Фиолетовое оформление связано с кампаниями поддержки и инклюзии к 3 декабря. Ссылка с пояснением ведёт на организатора #PositivelyPurple: https://www.purplespace.org/positivelypurple . Подпись переведена на три языка.

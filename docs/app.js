@@ -1,5 +1,5 @@
 import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=31';
-import { translate, label } from './i18n.js?v=32';
+import { translate, label } from './i18n.js?v=36';
 import { ClipPlayer, audioPath } from './audio.js?v=31';
 import { loadVision } from './vision.js?v=30';
 const $ = id => document.getElementById(id), gate = new HoldGate();
@@ -132,7 +132,7 @@ function tick(now) {
   raf = requestAnimationFrame(tick);
 }
 function draw(hands) {
-  canvas.width = video.videoWidth; canvas.height = video.videoHeight; context.lineWidth = 2.5; context.strokeStyle = '#8befc1'; context.fillStyle = '#fff';
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight; context.lineWidth = 2.5; context.strokeStyle = '#c9a4ff'; context.fillStyle = '#fff';
   for (const points of hands) {
     for (const { start, end } of vision.GestureRecognizer.HAND_CONNECTIONS) { context.beginPath(); context.moveTo(points[start].x * canvas.width, points[start].y * canvas.height); context.lineTo(points[end].x * canvas.width, points[end].y * canvas.height); context.stroke(); }
     for (const p of points) { context.beginPath(); context.arc(p.x * canvas.width, p.y * canvas.height, 3.3, 0, Math.PI * 2); context.fill(); }

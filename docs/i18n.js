@@ -34,6 +34,9 @@ export const TEXT = {
     resource3Text: 'БҰҰ нұсқаулықтары ақпаратты қолжетімді етіп ұсынуға және қарым-қатынаста адамдардың әртүрлі қажеттіліктерін ескеруге көмектеседі.',
     resource3Link: 'Нұсқаулықтарды ашу →',
     resourcesNote: 'Сілтемелер жаңа қойындыда ашылады. Бастапқы материалдар ағылшын тілінде.',
+    ribbonTitle: 'Күлгін таспа — қолдауымыздың белгісі',
+    ribbonText: 'Тең мүмкіндіктер, қолжетімділік және өзара құрмет үшін біргеміз.',
+    ribbonLink: 'Неліктен күлгін? · #PositivelyPurple ↗',
   },
   ru: {
     title: 'От сердца к сердцу — дактильный алфавит', navPractice: 'Практика', navSigns: 'Знаки', navDay: 'О дне',
@@ -70,6 +73,9 @@ export const TEXT = {
     resource3Text: 'Рекомендации ООН помогают доступно представлять информацию и учитывать разные потребности людей в общении.',
     resource3Link: 'Открыть рекомендации →',
     resourcesNote: 'Ссылки открываются в новой вкладке. Оригинальные материалы — на английском языке.',
+    ribbonTitle: 'Фиолетовая лента — наш знак поддержки',
+    ribbonText: 'Вместе — за равные возможности, доступность и взаимное уважение.',
+    ribbonLink: 'Почему фиолетовый? · #PositivelyPurple ↗',
   },
   en: {
     title: 'From Heart to Heart — fingerspelling practice', navPractice: 'Practice', navSigns: 'Signs', navDay: 'About the day',
@@ -106,6 +112,9 @@ export const TEXT = {
     resource3Text: 'UN guidelines offer practical ways to make information accessible and consider different communication needs.',
     resource3Link: 'Explore the guidelines →',
     resourcesNote: 'Links open in a new tab. Original materials are in English.',
+    ribbonTitle: 'A purple ribbon — our sign of support',
+    ribbonText: 'Together for equal opportunities, accessibility and mutual respect.',
+    ribbonLink: 'Why purple? · #PositivelyPurple ↗',
   },
 };
 export function translate(lang, key, vars = {}) {
