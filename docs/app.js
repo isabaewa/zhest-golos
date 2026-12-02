@@ -1,128 +1,123 @@
-import { LESSONS, SOURCE, MotionRecognizer, getBodyFrame, handFeature } from './lessons.js?v=20';
-import { loadVision } from './vision.js?v=20';
-const $ = id => document.getElementById(id);
+import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=30';
+import { translate, label } from './i18n.js?v=30';
+import { loadVision } from './vision.js?v=30';
+const $ = id => document.getElementById(id), gate = new HoldGate();
 const video = $('video'), canvas = $('overlay'), context = canvas.getContext('2d');
-const recognizer = new MotionRecognizer();
-let current = LESSONS[0], animated = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-let active = false, busy = false, generation = 0, facing = 'user', stream, raf;
-let vision, gestureModel, poseModel, lastFrame = -1, lastInference = 0, lastPoseTime = 0, pose;
-let phrase = '';
+let lang = 'kk', selected = 'A', resultId = null, statusKey = 'off', hintKey = 'ready', hintVars = {}, errorKey = null, speechKey = null, cameraKey = 'cameraTag', trackingKey = 'framing';
+let active = false, busy = false, generation = 0, facing = 'user', stream, raf, vision, model, lastFrame = -1, lastTime = 0, timestamp = 0;
+try { const saved = localStorage.getItem('zhest-language'); if (saved === 'kk' || saved === 'ru') lang = saved; } catch {}
+const t = (key, vars) => translate(lang, key, vars);
 
-function error(message = '') { $('error').textContent = message; $('error').hidden = !message; }
-function setExample(lesson) {
-  current = lesson; $('exampleTitle').textContent = lesson.title; $('exampleTip').textContent = lesson.tip;
-  $('example').alt = `Образец International Sign: ${lesson.title}. ${lesson.tip}`;
-  $('example').hidden = false; $('imageError').hidden = true;
-  $('example').src = animated ? lesson.animation : lesson.poster;
-  $('exampleSource').href = SOURCE;
-  $('animate').textContent = animated ? 'Остановить образец' : 'Показать движение';
-  document.querySelectorAll('[data-lesson]').forEach(button => {
-    button.classList.toggle('active', button.dataset.lesson === lesson.id);
-    button.setAttribute('aria-pressed', String(button.dataset.lesson === lesson.id));
-  });
+function picture(sign) {
+  if (sign.image) { const image = document.createElement('img'); image.src = sign.image; image.alt = ''; return image; }
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', sign.rect.join(' ')); svg.setAttribute('aria-hidden', 'true'); svg.style.aspectRatio = `${sign.rect[2]} / ${sign.rect[3]}`;
+  const image = document.createElementNS(ns, 'image'); image.setAttribute('href', 'assets/asl-chart.jpg'); image.setAttribute('width', '1280'); image.setAttribute('height', '1024'); svg.append(image);
+  // Hide a fragment of the neighbouring U caption; the Y hand itself is unchanged.
+  if (sign.id === 'Y') { const cover = document.createElementNS(ns, 'rect'); cover.setAttribute('x', '559'); cover.setAttribute('y', '798'); cover.setAttribute('width', '24'); cover.setAttribute('height', '35'); cover.setAttribute('fill', 'white'); svg.append(cover); }
+  return svg;
 }
-
-for (const lesson of LESSONS) {
-  const button = document.createElement('button'); button.className = 'gesture'; button.dataset.lesson = lesson.id;
-  const image = document.createElement('img'); image.src = lesson.poster; image.alt = ''; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
-  const name = document.createElement('strong'); name.textContent = lesson.title;
-  const label = document.createElement('small'); label.textContent = 'Посмотреть и повторить';
-  button.append(image, name, label); button.addEventListener('click', () => { setExample(lesson); $('practice').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }); });
-  $('gestureGrid').append(button);
+function renderExample() {
+  const sign = SIGNS.find(s => s.id === selected);
+  $('exampleStage').replaceChildren(picture(sign)); $('exampleTitle').textContent = label(lang, sign.id); $('exampleToken').textContent = sign.id;
+  $('exampleTip').textContent = sign[lang]; $('exampleSource').href = SOURCE;
+  document.querySelectorAll('[data-sign]').forEach(button => { const chosen = button.dataset.sign === selected; button.classList.toggle('active', chosen); button.setAttribute('aria-pressed', String(chosen)); });
 }
-$('animate').addEventListener('click', () => { animated = !animated; setExample(current); });
-$('example').addEventListener('error', () => { $('example').hidden = true; $('imageError').hidden = false; });
-setExample(current);
+function renderCards() {
+  $('gestureGrid').replaceChildren();
+  for (const sign of SIGNS) {
+    const button = document.createElement('button'); button.className = 'gesture'; button.dataset.sign = sign.id;
+    const stage = document.createElement('span'); stage.className = 'card-stage'; stage.append(picture(sign));
+    const title = document.createElement('strong'); title.textContent = label(lang, sign.id);
+    const badge = document.createElement('small'); badge.textContent = t(sign.id === 'ILY' ? 'loveBadge' : 'letterBadge');
+    const action = document.createElement('span'); action.className = 'card-action'; action.textContent = t('select');
+    button.append(stage, title, badge, action);
+    button.addEventListener('click', () => { selected = sign.id; renderExample(); $('practice').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }); });
+    $('gestureGrid').append(button);
+  }
+}
+function renderState() {
+  $('status').textContent = t(statusKey); $('status').classList.toggle('live', active);
+  $('hint').textContent = t(hintKey, hintKey === 'hold' ? { label: label(lang, hintVars.id) } : hintVars);
+  $('start').textContent = t(active ? 'stop' : 'start'); $('flip').textContent = '↻ ' + t('flip'); $('flip').setAttribute('aria-label', t('flipLabel'));
+  $('cameraTag').textContent = t(cameraKey); $('tracking').textContent = t(trackingKey);
+  $('error').textContent = errorKey ? t(errorKey) : ''; $('error').hidden = !errorKey;
+  $('speechNotice').textContent = speechKey ? t(speechKey) : '';
+  $('message').textContent = resultId ? label(lang, resultId) : t('empty'); $('resultNote').textContent = t(resultId ? 'recognized' : 'resultHelp');
+}
+function setLanguage(next) {
+  lang = next; document.documentElement.lang = lang; document.title = t('title');
+  document.querySelector('meta[name="description"]').setAttribute('content', t('lead'));
+  document.querySelectorAll('[data-t]').forEach(element => { element.textContent = t(element.dataset.t); });
+  document.querySelectorAll('[data-lang]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.lang === lang)));
+  $('langGroup').setAttribute('aria-label', t('langLabel')); $('holdTrack').setAttribute('aria-label', t('step3')); video.setAttribute('aria-label', t('device'));
+  document.querySelector('nav').setAttribute('aria-label', t('navPractice'));
+  speechKey = null; renderCards(); renderExample(); renderState();
+  try { localStorage.setItem('zhest-language', lang); } catch {}
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+document.querySelectorAll('[data-lang]').forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
+setLanguage(lang);
 
 function speak(text) {
   if (!$('sound').checked) return;
-  if (!('speechSynthesis' in window)) { $('speechNotice').textContent = 'В этом браузере доступен текст без озвучивания.'; return; }
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text); utterance.lang = 'ru-RU'; utterance.rate = .9;
-  const russian = speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase().startsWith('ru'));
-  if (russian) utterance.voice = russian;
-  utterance.onstart = () => { $('speechNotice').textContent = ''; };
-  utterance.onerror = event => { if (!['canceled', 'interrupted'].includes(event.error)) $('speechNotice').textContent = 'Попробуйте «Озвучить ещё раз» и проверьте громкость.'; };
+  if (!('speechSynthesis' in window)) { speechKey = 'noVoice'; renderState(); return; }
+  const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang === 'kk' ? 'kk' : 'ru'));
+  if (!voice) { speechKey = 'noVoice'; renderState(); return; }
+  speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.lang = lang === 'kk' ? 'kk-KZ' : 'ru-RU'; utterance.voice = voice; utterance.rate = .9;
+  utterance.onstart = () => { speechKey = null; $('speechNotice').textContent = ''; };
+  utterance.onerror = e => { if (!['interrupted', 'canceled'].includes(e.error)) { speechKey = 'voiceError'; renderState(); } };
   speechSynthesis.speak(utterance);
 }
-function showResult(id) {
-  const lesson = LESSONS.find(item => item.id === id);
-  if (!lesson) return;
-  phrase = lesson.title; $('message').textContent = phrase; $('resultSymbol').textContent = '✓';
-  $('resultNote').textContent = 'Распознано по положению кисти и движению. Сравните с образцом.';
-  $('repeat').disabled = false; setExample(lesson); speak(phrase);
-}
-$('repeat').addEventListener('click', () => { if ($('sound').checked && phrase) speak(phrase); else $('speechNotice').textContent = 'Включите «Голос», чтобы озвучить фразу.'; });
-$('sound').addEventListener('change', () => { $('speechNotice').textContent = ''; if ($('sound').checked) speak('Голос включён'); else if ('speechSynthesis' in window) speechSynthesis.cancel(); });
-
-async function loadModels() {
-  ({ vision, gestureModel, poseModel } = await loadVision());
-}
-
+function emit(id) { resultId = id; $('resultSymbol').textContent = id === 'ILY' ? '🤟' : id; $('repeat').disabled = false; renderState(); speak(label(lang, id)); }
+function progress(value) { $('holdFill').style.width = `${Math.round(value * 100)}%`; $('holdTrack').setAttribute('aria-valuenow', Math.round(value * 100)); }
 function stopCamera() {
   generation++; active = false; cancelAnimationFrame(raf); stream?.getTracks().forEach(track => track.stop()); stream = null; video.srcObject = null;
-  recognizer.reset(); pose = null; context.clearRect(0, 0, canvas.width, canvas.height);
-  $('placeholder').hidden = false; $('status').textContent = 'Камера выключена'; $('status').classList.remove('live');
-  $('start').textContent = 'Включить камеру'; $('flip').disabled = true;
-  $('hint').textContent = 'Посмотрите образец, затем включите камеру.'; $('tracking').textContent = 'Лицо, грудь и рука — в кадре';
+  gate.reset(); progress(0); context.clearRect(0, 0, canvas.width, canvas.height); $('placeholder').hidden = false; $('flip').disabled = true;
+  statusKey = 'off'; hintKey = 'ready'; hintVars = {}; trackingKey = 'framing'; renderState();
 }
 async function startCamera() {
   if (busy) return;
-  busy = true; $('start').disabled = true; error(); const token = ++generation;
-  let pending;
+  busy = true; $('start').disabled = true; errorKey = null; statusKey = 'allow'; renderState(); const token = ++generation; let pending;
   try {
-    if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Откройте HTTPS-ссылку в обычном браузере Chrome или Safari.');
-    $('status').textContent = 'Разрешите камеру';
-    pending = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+    if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'InsecureContext' });
+    pending = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
     if (token !== generation) { pending.getTracks().forEach(track => track.stop()); return; }
-    stream = pending; video.srcObject = stream; await video.play();
-    $('placeholder').hidden = true; $('status').textContent = 'Загружаем распознавание…';
-    const actual = stream.getVideoTracks()[0].getSettings().facingMode;
-    $('viewfinder').classList.toggle('mirrored', actual !== 'environment');
-    $('cameraTag').textContent = actual === 'environment' ? 'ОСНОВНАЯ КАМЕРА' : actual === 'user' ? 'ПЕРЕДНЯЯ КАМЕРА' : 'ВЕБ-КАМЕРА';
-    await loadModels(); if (token !== generation) return;
-    active = true; lastFrame = -1; lastInference = 0; lastPoseTime = 0; recognizer.reset();
-    $('status').textContent = 'Распознавание включено'; $('status').classList.add('live'); $('start').textContent = 'Остановить'; $('flip').disabled = false;
+    stream = pending; video.srcObject = stream; await video.play(); $('placeholder').hidden = true;
+    const actual = stream.getVideoTracks()[0].getSettings().facingMode; $('viewfinder').classList.toggle('mirrored', actual !== 'environment');
+    cameraKey = actual === 'environment' ? 'back' : actual === 'user' ? 'front' : 'webcam'; statusKey = 'loading'; renderState();
+    ({ vision, model } = await loadVision()); if (token !== generation) return;
+    active = true; lastFrame = -1; lastTime = 0; gate.reset(); statusKey = 'on'; hintKey = 'noHand'; renderState(); $('flip').disabled = false;
     raf = requestAnimationFrame(tick);
   } catch (failure) {
     pending?.getTracks().forEach(track => track.stop()); if (token !== generation) return;
-    stopCamera();
-    const messages = { NotAllowedError: 'Разрешите камеру в настройках сайта и попробуйте снова.', NotFoundError: 'Камера не найдена. Можно открыть эту ссылку на телефоне.', NotReadableError: 'Камера занята другим приложением. Закройте его и попробуйте снова.' };
-    error(messages[failure.name] || (failure.message.startsWith('Откройте') ? failure.message : 'Распознавание не загрузилось. Проверьте интернет и попробуйте снова. Образцы доступны без камеры.'));
+    stopCamera(); errorKey = ({ NotAllowedError: 'denied', NotFoundError: 'missing', NotReadableError: 'occupied', InsecureContext: 'secure' })[failure.name] || 'loadError'; renderState();
   } finally { busy = false; $('start').disabled = false; }
 }
-
 function tick(now) {
   if (!active) return;
-  if (video.readyState >= 2 && lastFrame !== video.currentTime && now - lastInference >= 110) {
-    lastFrame = video.currentTime; lastInference = now;
+  if (video.readyState >= 2 && video.currentTime !== lastFrame && now - lastTime >= 90) {
+    lastFrame = video.currentTime; lastTime = now;
     try {
-      if (!pose || now - lastPoseTime >= 210) { pose = poseModel.detectForVideo(video, now).landmarks?.[0]; lastPoseTime = now; }
-      const hands = gestureModel.recognizeForVideo(video, now);
-      draw(hands.landmarks || []);
-      const body = getBodyFrame(pose), count = hands.landmarks?.length || 0;
-      $('tracking').textContent = !body ? 'Нужны лицо и плечи в кадре' : count ? `Вижу рук: ${count}` : 'Покажите рабочую руку';
-      let found = null, feature = null;
-      for (let i = 0; i < count; i++) {
-        const sample = handFeature(hands.landmarks[i], hands.gestures?.[i]?.[0], pose, now);
-        const id = recognizer.update(sample, hands.handedness?.[i]?.[0]?.categoryName || String(i));
-        feature ||= sample; if (id) { found = id; break; }
-      }
-      if (found) { showResult(found); $('hint').textContent = 'Жест распознан. Опустите руку перед следующей попыткой.'; }
-      else if (now - recognizer.lastResult >= 1800) $('hint').textContent = !body ? 'Отойдите немного: в кадре должны быть лицо, плечи и грудь.' : !feature ? 'Покажите руку и повторите всё движение из образца.' : feature.nearForehead || feature.nearMouth ? 'Продолжайте движение кистью вперёд от лица.' : feature.nearChest ? 'Для «Пожалуйста» или «Извините» выполните круговое движение на груди.' : 'Начните жест у лица или груди, как в образце.';
-    } catch { stopCamera(); error('Распознавание прервалось. Включите камеру снова или попробуйте другой браузер.'); return; }
+      timestamp = Math.max(now, timestamp + 1); const result = model.recognizeForVideo(video, timestamp); draw(result.landmarks || []);
+      const id = selectSign(result), count = result.landmarks?.length || 0, state = gate.update(id, now); progress(state.progress);
+      trackingKey = count ? 'seen' : 'framing';
+      hintKey = state.held ? 'held' : id ? 'hold' : count > 1 ? 'twoHands' : count ? 'unknown' : 'noHand'; hintVars = { id };
+      renderState(); if (state.confirmed) emit(state.confirmed);
+    } catch { stopCamera(); errorKey = 'interrupted'; renderState(); return; }
   }
   raf = requestAnimationFrame(tick);
 }
 function draw(hands) {
-  canvas.width = video.videoWidth; canvas.height = video.videoHeight; context.lineWidth = 2.5; context.strokeStyle = '#89edbc'; context.fillStyle = '#fff';
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight; context.lineWidth = 2.5; context.strokeStyle = '#8befc1'; context.fillStyle = '#fff';
   for (const points of hands) {
     for (const { start, end } of vision.GestureRecognizer.HAND_CONNECTIONS) { context.beginPath(); context.moveTo(points[start].x * canvas.width, points[start].y * canvas.height); context.lineTo(points[end].x * canvas.width, points[end].y * canvas.height); context.stroke(); }
-    for (const point of points) { context.beginPath(); context.arc(point.x * canvas.width, point.y * canvas.height, 3, 0, Math.PI * 2); context.fill(); }
+    for (const p of points) { context.beginPath(); context.arc(p.x * canvas.width, p.y * canvas.height, 3.3, 0, Math.PI * 2); context.fill(); }
   }
 }
-$('start').addEventListener('click', () => { if (active) stopCamera(); else { speak('Голос включён'); startCamera(); } });
+$('start').addEventListener('click', () => { if (active) stopCamera(); else { speak(t('voiceOn')); startCamera(); } });
 $('flip').addEventListener('click', () => { if (busy || !active) return; stopCamera(); facing = facing === 'user' ? 'environment' : 'user'; startCamera(); });
+$('repeat').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else if (resultId) speak(label(lang, resultId)); });
+$('sound').addEventListener('change', () => { speechKey = null; renderState(); if ($('sound').checked) speak(t('voiceOn')); else if ('speechSynthesis' in window) speechSynthesis.cancel(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); if ('speechSynthesis' in window) speechSynthesis.cancel(); } });
 window.addEventListener('pagehide', stopCamera);
-
