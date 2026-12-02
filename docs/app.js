@@ -1,5 +1,5 @@
 import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=31';
-import { translate, label } from './i18n.js?v=31';
+import { translate, label } from './i18n.js?v=32';
 import { ClipPlayer, audioPath } from './audio.js?v=31';
 import { loadVision } from './vision.js?v=30';
 const $ = id => document.getElementById(id), gate = new HoldGate();

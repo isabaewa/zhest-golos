@@ -46,3 +46,13 @@ ILY: https://www.lifeprint.com/asl101/topics/ily.htm ; изображение: h
 `docs/i18n.js` — три перевода; `docs/alphabet.js` — знаки и распознавание; `docs/app.js` — камера и интерфейс; `docs/vision.js` — загрузка модели; `docs/assets` — оригинальные разрешённые образцы; `tests/alphabet.test.js` — проверки.
 
 Факт о дне (3 декабря, учреждён ООН в 1992 году): https://www.un.org/en/observances/day-of-persons-with-disabilities/background
+
+
+## Материалы о 3 декабря
+
+Название в шапке соответствует теме мероприятия на выбранном языке. Факультет и группа указаны в подвале как студенческая инициатива. Под блоком о дне размещены три карточки на казахском, русском и английском: история дня, новость ООН за декабрь 2026 и рекомендации по доступному общению. Ссылки открываются в новой вкладке; язык оригиналов явно указан.
+
+Источники:
+- https://www.un.org/en/observances/day-of-persons-with-disabilities/background
+- https://desapublications.un.org/un-desa-voice/more-from-undesa/december-2026/celebrating-20-years-convention-rights-persons
+- https://www.un.org/en/disabilitystrategy/resources
