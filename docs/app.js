@@ -48,6 +48,19 @@ function renderState() {
   $('speechNotice').textContent = speechKey ? t(speechKey) : '';
   $('message').textContent = resultId ? label(lang, resultId) : t('empty'); $('resultNote').textContent = t(resultId ? 'recognized' : 'resultHelp');
 }
+function pulseHeart() {
+  const heart = document.querySelector('.brand-heart');
+  if (!heart?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  heart.getAnimations().forEach(animation => animation.cancel());
+  heart.animate([
+    { transform: 'scale(1)', offset: 0 },
+    { transform: 'scale(1.2)', offset: .16 },
+    { transform: 'scale(1)', offset: .32 },
+    { transform: 'scale(1.13)', offset: .48 },
+    { transform: 'scale(1)', offset: .7 },
+    { transform: 'scale(1)', offset: 1 },
+  ], { duration: 1100, easing: 'ease-in-out' });
+}
 function setLanguage(next) {
   lang = next; document.documentElement.lang = lang; document.title = t('title');
   document.querySelector('meta[name="description"]').setAttribute('content', t('lead'));
@@ -57,7 +70,7 @@ function setLanguage(next) {
   document.querySelector('nav').setAttribute('aria-label', t('navPractice'));
   speechKey = null; renderCards(); renderExample(); renderState();
   try { localStorage.setItem('zhest-language', lang); } catch {}
-  stopSpeech();
+  stopSpeech(); pulseHeart();
 }
 document.querySelectorAll('[data-lang]').forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
 setLanguage(lang);
