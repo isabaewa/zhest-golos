@@ -1,5 +1,6 @@
 import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=31';
-import { translate, label } from './i18n.js?v=36';
+import { translate, label } from './i18n.js?v=40';
+import { QuizSession, ReleaseGate } from './quiz.js?v=40';
 import { ClipPlayer, audioPath } from './audio.js?v=31';
 import { loadVision } from './vision.js?v=30';
 const $ = id => document.getElementById(id), gate = new HoldGate();
@@ -9,6 +10,8 @@ let active = false, busy = false, generation = 0, facing = 'user', stream, raf, 
 try { const saved = localStorage.getItem('zhest-language'); if (['kk', 'ru', 'en'].includes(saved)) lang = saved; } catch {}
 const t = (key, vars) => translate(lang, key, vars);
 const clip = new ClipPlayer($('speechAudio'));
+const quiz = new QuizSession(SIGNS.map(sign => sign.id)), release = new ReleaseGate();
+let mode = 'learn';
 function stopSpeech() { clip.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
 function picture(sign) {
@@ -48,6 +51,54 @@ function renderState() {
   $('speechNotice').textContent = speechKey ? t(speechKey) : '';
   $('message').textContent = resultId ? label(lang, resultId) : t('empty'); $('resultNote').textContent = t(resultId ? 'recognized' : 'resultHelp');
 }
+function renderQuiz() {
+  const testing = mode === 'quiz', question = quiz.phase === 'question', feedback = quiz.phase === 'feedback', done = quiz.phase === 'done';
+  $('modeGroup').setAttribute('aria-label', t('modeLabel'));
+  $('learnMode').setAttribute('aria-pressed', String(!testing)); $('quizMode').setAttribute('aria-pressed', String(testing));
+  $('quizPanel').hidden = !testing; $('gestures').hidden = testing; $('learnInstructions').hidden = testing;
+  document.querySelector('.workspace').hidden = testing && done;
+  $('quizCameraPrompt').hidden = !(testing && question);
+  $('quizCameraPrompt').textContent = question ? t('quizPrompt', { label: label(lang, quiz.target) }) : '';
+  $('exampleCard').hidden = testing && !(feedback || (question && quiz.hinted));
+  $('quizIntro').hidden = question || feedback || done;
+  $('quizQuestion').hidden = !(question || feedback); $('quizSummary').hidden = !done;
+  $('quizEndActions').hidden = question || feedback;
+  $('quizBegin').textContent = t(done ? 'quizAgain' : 'quizBegin');
+  if (question || feedback) {
+    $('quizCounter').textContent = t('quizCounter', { current: quiz.index + 1, total: quiz.tasks.length });
+    $('quizPrompt').textContent = t('quizPrompt', { label: label(lang, quiz.target) });
+    $('quizHint').textContent = t(quiz.hinted ? 'quizHintShown' : 'quizHint'); $('quizHint').disabled = !question || quiz.hinted;
+    $('quizSkip').disabled = !question; $('quizNext').hidden = !feedback;
+    $('quizNext').textContent = t(quiz.index === quiz.tasks.length - 1 ? 'quizFinish' : 'quizNext');
+    const result = feedback ? quiz.results.at(-1) : null;
+    $('quizFeedback').textContent = !result ? '' : t(result.actual === null ? 'quizSkipped' : result.correct ? 'quizCorrect' : 'quizWrong', { actual: label(lang, result.actual), target: label(lang, quiz.target) });
+    $('quizFeedback').classList.toggle('correct', Boolean(result?.correct)); $('quizFeedback').classList.toggle('wrong', Boolean(result && !result.correct));
+  }
+  if (done) {
+    $('quizScore').textContent = t('quizScore', { score: quiz.score, total: quiz.tasks.length });
+    $('quizStats').textContent = t('quizStats', { hints: quiz.hints, skipped: quiz.skipped });
+    $('quizReview').replaceChildren(...quiz.results.map(result => {
+      const row = document.createElement('li'), sign = document.createElement('span'), outcome = document.createElement('span');
+      row.dataset.correct = String(result.correct); sign.textContent = `${result.correct ? '✓' : result.actual === null ? '–' : '×'} ${label(lang, result.target)}`;
+      outcome.textContent = t(result.actual === null ? 'quizReviewSkipped' : result.correct ? 'quizReviewCorrect' : 'quizReviewWrong', { actual: label(lang, result.actual) });
+      row.append(sign, outcome); return row;
+    }));
+  }
+}
+function clearResult() {
+  resultId = null; $('resultSymbol').textContent = '…'; $('repeat').disabled = true;
+  gate.reset(); release.reset(); progress(0); stopSpeech(); speechKey = null;
+}
+function setMode(next) {
+  if (next === mode) return;
+  mode = next; quiz.reset(); clearResult(); hintKey = mode === 'quiz' ? 'quizBeginHint' : active ? 'noHand' : 'ready';
+  renderQuiz(); renderState(); renderExample();
+}
+function beginQuiz() {
+  quiz.start(); clearResult(); selected = quiz.target; hintKey = 'quizRelease';
+  renderQuiz(); renderExample(); renderState(); $('quizPrompt').focus({ preventScroll: true });
+  if (!active && !busy) { speak('voiceOn'); startCamera(); }
+}
 function pulseHeart() {
   const heart = document.querySelector('.brand-heart');
   if (!heart?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -68,7 +119,7 @@ function setLanguage(next) {
   document.querySelectorAll('[data-lang]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.lang === lang)));
   $('langGroup').setAttribute('aria-label', t('langLabel')); $('holdTrack').setAttribute('aria-label', t('step3')); video.setAttribute('aria-label', t('device'));
   document.querySelector('nav').setAttribute('aria-label', t('navPractice'));
-  speechKey = null; renderCards(); renderExample(); renderState();
+  speechKey = null; renderCards(); renderExample(); renderState(); renderQuiz();
   try { localStorage.setItem('zhest-language', lang); } catch {}
   stopSpeech(); pulseHeart();
 }
@@ -92,11 +143,18 @@ async function speak(id) {
   utterance.onerror = e => { if (!['interrupted', 'canceled'].includes(e.error)) { speechKey = 'voiceError'; renderState(); } };
   speechSynthesis.speak(utterance);
 }
-function emit(id) { resultId = id; $('resultSymbol').textContent = id === 'ILY' ? '🤟' : id; $('repeat').disabled = false; renderState(); speak(id); }
+function emit(id) {
+  if (mode === 'quiz') {
+    if (!quiz.answer(id)) return;
+    hintKey = 'quizContinue'; hintVars = {};
+    renderQuiz();
+  }
+  resultId = id; $('resultSymbol').textContent = id === 'ILY' ? '🤟' : id; $('repeat').disabled = false; renderState(); speak(id);
+}
 function progress(value) { $('holdFill').style.width = `${Math.round(value * 100)}%`; $('holdTrack').setAttribute('aria-valuenow', Math.round(value * 100)); }
 function stopCamera() {
   generation++; active = false; cancelAnimationFrame(raf); stream?.getTracks().forEach(track => track.stop()); stream = null; video.srcObject = null;
-  gate.reset(); progress(0); context.clearRect(0, 0, canvas.width, canvas.height); $('placeholder').hidden = false; $('flip').disabled = true;
+  gate.reset(); release.reset(); progress(0); context.clearRect(0, 0, canvas.width, canvas.height); $('placeholder').hidden = false; $('flip').disabled = true;
   statusKey = 'off'; hintKey = 'ready'; hintVars = {}; trackingKey = 'framing'; renderState();
 }
 async function startCamera() {
@@ -123,10 +181,15 @@ function tick(now) {
     lastFrame = video.currentTime; lastTime = now;
     try {
       timestamp = Math.max(now, timestamp + 1); const result = model.recognizeForVideo(video, timestamp); draw(result.landmarks || []);
-      const id = selectSign(result), count = result.landmarks?.length || 0, state = gate.update(id, now); progress(state.progress);
+      const id = selectSign(result), count = result.landmarks?.length || 0;
       trackingKey = count ? 'seen' : 'framing';
-      hintKey = state.held ? 'held' : id ? 'hold' : count > 1 ? 'twoHands' : count ? 'unknown' : 'noHand'; hintVars = { id };
-      renderState(); if (state.confirmed) emit(state.confirmed);
+      if (mode === 'quiz' && (quiz.phase !== 'question' || !release.update(count, now))) {
+        gate.reset(); progress(0); hintKey = quiz.phase === 'question' ? 'quizRelease' : quiz.phase === 'idle' ? 'quizBeginHint' : 'quizContinue'; hintVars = {}; renderState();
+      } else {
+        const state = gate.update(id, now); progress(state.progress);
+        hintKey = state.held ? 'held' : id ? 'hold' : count > 1 ? 'twoHands' : count ? 'unknown' : 'noHand'; hintVars = { id };
+        renderState(); if (state.confirmed) emit(state.confirmed);
+      }
     } catch { stopCamera(); errorKey = 'interrupted'; renderState(); return; }
   }
   raf = requestAnimationFrame(tick);
@@ -143,5 +206,21 @@ $('flip').addEventListener('click', () => { if (busy || !active) return; stopCam
 $('repeat').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else if (resultId) speak(resultId); });
 $('listen').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else speak(selected); });
 $('sound').addEventListener('change', () => { speechKey = null; renderState(); if ($('sound').checked) speak('voiceOn'); else stopSpeech(); });
+$('learnMode').addEventListener('click', () => setMode('learn'));
+$('quizMode').addEventListener('click', () => setMode('quiz'));
+$('quizLearn').addEventListener('click', () => setMode('learn'));
+$('quizBegin').addEventListener('click', beginQuiz);
+$('quizHint').addEventListener('click', () => { quiz.hint(); renderQuiz(); });
+$('quizSkip').addEventListener('click', () => { if (quiz.answer(null)) { stopSpeech(); gate.reset(); progress(0); hintKey = 'quizContinue'; hintVars = {}; renderQuiz(); renderState(); } });
+$('quizNext').addEventListener('click', () => {
+  if (!quiz.next()) return;
+  clearResult();
+  if (quiz.phase === 'done') stopCamera();
+  else { selected = quiz.target; hintKey = 'quizRelease'; renderExample(); }
+  renderQuiz(); renderState();
+  if (quiz.phase === 'question') $('quizPrompt').focus({ preventScroll: true });
+  else if (quiz.phase === 'done') $('quizSummaryHeading').focus({ preventScroll: true });
+});
+document.querySelector('nav a[href="#gestures"]').addEventListener('click', () => setMode('learn'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); stopSpeech(); } });
 window.addEventListener('pagehide', () => { stopCamera(); stopSpeech(); });
