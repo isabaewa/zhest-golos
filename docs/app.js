@@ -44,7 +44,8 @@ function renderCards() {
 }
 function renderState() {
   $('status').textContent = t(statusKey); $('status').classList.toggle('live', active);
-  $('hint').textContent = t(hintKey, hintKey === 'hold' ? { label: label(lang, hintVars.id) } : hintVars);
+  const hidePrediction = mode === 'quiz' && quiz.phase === 'question' && ['hold', 'held'].includes(hintKey);
+  $('hint').textContent = hidePrediction ? t('step3') : t(hintKey, hintKey === 'hold' ? { label: label(lang, hintVars.id) } : hintVars);
   $('start').textContent = t(active ? 'stop' : 'start'); $('flip').textContent = '↻ ' + t('flip'); $('flip').setAttribute('aria-label', t('flipLabel'));
   $('cameraTag').textContent = t(cameraKey); $('tracking').textContent = t(trackingKey);
   $('error').textContent = errorKey ? t(errorKey) : ''; $('error').hidden = !errorKey;
