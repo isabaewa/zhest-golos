@@ -1,1 +1,1 @@
-{"name":"gesture-voice","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.js"}}
+{"name":"zhest-golos-international-sign","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.js"}}
