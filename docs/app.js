@@ -1,12 +1,15 @@
-import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=30';
-import { translate, label } from './i18n.js?v=30';
+import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=31';
+import { translate, label } from './i18n.js?v=31';
+import { ClipPlayer, audioPath } from './audio.js?v=31';
 import { loadVision } from './vision.js?v=30';
 const $ = id => document.getElementById(id), gate = new HoldGate();
 const video = $('video'), canvas = $('overlay'), context = canvas.getContext('2d');
 let lang = 'kk', selected = 'A', resultId = null, statusKey = 'off', hintKey = 'ready', hintVars = {}, errorKey = null, speechKey = null, cameraKey = 'cameraTag', trackingKey = 'framing';
 let active = false, busy = false, generation = 0, facing = 'user', stream, raf, vision, model, lastFrame = -1, lastTime = 0, timestamp = 0;
-try { const saved = localStorage.getItem('zhest-language'); if (saved === 'kk' || saved === 'ru') lang = saved; } catch {}
+try { const saved = localStorage.getItem('zhest-language'); if (['kk', 'ru', 'en'].includes(saved)) lang = saved; } catch {}
 const t = (key, vars) => translate(lang, key, vars);
+const clip = new ClipPlayer($('speechAudio'));
+function stopSpeech() { clip.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
 function picture(sign) {
   if (sign.image) { const image = document.createElement('img'); image.src = sign.image; image.alt = ''; return image; }
@@ -54,22 +57,29 @@ function setLanguage(next) {
   document.querySelector('nav').setAttribute('aria-label', t('navPractice'));
   speechKey = null; renderCards(); renderExample(); renderState();
   try { localStorage.setItem('zhest-language', lang); } catch {}
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopSpeech();
 }
 document.querySelectorAll('[data-lang]').forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
 setLanguage(lang);
 
-function speak(text) {
+async function speak(id) {
   if (!$('sound').checked) return;
+  stopSpeech(); speechKey = null; renderState();
+  const path = audioPath(lang, id);
+  if (path) {
+    const error = await clip.play(path);
+    if (error && error !== 'canceled') { speechKey = error; renderState(); }
+    return;
+  }
   if (!('speechSynthesis' in window)) { speechKey = 'noVoice'; renderState(); return; }
-  const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang === 'kk' ? 'kk' : 'ru'));
+  const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
   if (!voice) { speechKey = 'noVoice'; renderState(); return; }
-  speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.lang = lang === 'kk' ? 'kk-KZ' : 'ru-RU'; utterance.voice = voice; utterance.rate = .9;
+  const utterance = new SpeechSynthesisUtterance(id === 'voiceOn' ? t(id) : label(lang, id)); utterance.lang = 'ru-RU'; utterance.voice = voice; utterance.rate = .9;
   utterance.onstart = () => { speechKey = null; $('speechNotice').textContent = ''; };
   utterance.onerror = e => { if (!['interrupted', 'canceled'].includes(e.error)) { speechKey = 'voiceError'; renderState(); } };
   speechSynthesis.speak(utterance);
 }
-function emit(id) { resultId = id; $('resultSymbol').textContent = id === 'ILY' ? '🤟' : id; $('repeat').disabled = false; renderState(); speak(label(lang, id)); }
+function emit(id) { resultId = id; $('resultSymbol').textContent = id === 'ILY' ? '🤟' : id; $('repeat').disabled = false; renderState(); speak(id); }
 function progress(value) { $('holdFill').style.width = `${Math.round(value * 100)}%`; $('holdTrack').setAttribute('aria-valuenow', Math.round(value * 100)); }
 function stopCamera() {
   generation++; active = false; cancelAnimationFrame(raf); stream?.getTracks().forEach(track => track.stop()); stream = null; video.srcObject = null;
@@ -115,9 +125,10 @@ function draw(hands) {
     for (const p of points) { context.beginPath(); context.arc(p.x * canvas.width, p.y * canvas.height, 3.3, 0, Math.PI * 2); context.fill(); }
   }
 }
-$('start').addEventListener('click', () => { if (active) stopCamera(); else { speak(t('voiceOn')); startCamera(); } });
+$('start').addEventListener('click', () => { if (active) { stopCamera(); stopSpeech(); } else { speak('voiceOn'); startCamera(); } });
 $('flip').addEventListener('click', () => { if (busy || !active) return; stopCamera(); facing = facing === 'user' ? 'environment' : 'user'; startCamera(); });
-$('repeat').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else if (resultId) speak(label(lang, resultId)); });
-$('sound').addEventListener('change', () => { speechKey = null; renderState(); if ($('sound').checked) speak(t('voiceOn')); else if ('speechSynthesis' in window) speechSynthesis.cancel(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); if ('speechSynthesis' in window) speechSynthesis.cancel(); } });
-window.addEventListener('pagehide', stopCamera);
+$('repeat').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else if (resultId) speak(resultId); });
+$('listen').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else speak(selected); });
+$('sound').addEventListener('change', () => { speechKey = null; renderState(); if ($('sound').checked) speak('voiceOn'); else stopSpeech(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); stopSpeech(); } });
+window.addEventListener('pagehide', () => { stopCamera(); stopSpeech(); });

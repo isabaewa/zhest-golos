@@ -54,11 +54,12 @@ test('brief missing detection is tolerated but changing letters restarts the hol
   assert.equal(gate.update('Y', 900).confirmed, null);
   assert.equal(gate.update('Y', 1600).confirmed, 'Y');
 });
-test('both languages have every UI key and localize results and hints without placeholders', () => {
+test('all three languages have every UI key and localize results and hints without placeholders', () => {
   assert.deepEqual(Object.keys(TEXT.kk).sort(), Object.keys(TEXT.ru).sort());
-  for (const lang of ['kk','ru']) {
+  assert.deepEqual(Object.keys(TEXT.kk).sort(), Object.keys(TEXT.en).sort());
+  for (const lang of ['kk','ru','en']) {
     for (const [key, value] of Object.entries(TEXT[lang])) assert.ok(value.length > 0, key);
-    for (const sign of SIGNS) assert.ok(label(lang, sign.id));
+    for (const sign of SIGNS) { assert.ok(label(lang, sign.id)); assert.ok(sign[lang]); }
     assert.equal(translate(lang, 'hold', { label: 'L' }).includes('{'), false);
   }
   assert.equal(label('kk', 'ILY'), 'Мен сені жақсы көремін');
