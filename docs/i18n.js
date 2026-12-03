@@ -66,6 +66,10 @@ export const TEXT = {
     quizReviewCorrect: 'Дұрыс',
     quizReviewWrong: 'Камера таныды: {actual}',
     quizReviewSkipped: 'Өткізілді',
+    overlayCorrect: 'Дұрыс!',
+    overlayWrong: 'Көрсету керек еді:',
+    overlaySkipped: 'Өткізілді',
+    overlayActual: 'Камера таныды: {label}',
   },
   ru: {
     title: 'От сердца к сердцу — дактильный алфавит', navPractice: 'Практика', navSigns: 'Знаки', navDay: 'О дне',
@@ -134,6 +138,10 @@ export const TEXT = {
     quizReviewCorrect: 'Верно',
     quizReviewWrong: 'Распознано: {actual}',
     quizReviewSkipped: 'Пропущено',
+    overlayCorrect: 'Верно!',
+    overlayWrong: 'Нужно было показать:',
+    overlaySkipped: 'Пропущено',
+    overlayActual: 'Камера распознала: {label}',
   },
   en: {
     title: 'From Heart to Heart — fingerspelling practice', navPractice: 'Practice', navSigns: 'Signs', navDay: 'About the day',
@@ -202,6 +210,10 @@ export const TEXT = {
     quizReviewCorrect: 'Correct',
     quizReviewWrong: 'Recognized: {actual}',
     quizReviewSkipped: 'Skipped',
+    overlayCorrect: 'Correct!',
+    overlayWrong: 'The requested sign was:',
+    overlaySkipped: 'Skipped',
+    overlayActual: 'The camera recognized: {label}',
   },
 };
 export function translate(lang, key, vars = {}) {

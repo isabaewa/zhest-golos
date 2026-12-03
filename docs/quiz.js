@@ -42,3 +42,11 @@ export class ReleaseGate {
     return !this.waiting;
   }
 }
+
+export function cameraFeedback(mode, phase, resultId, answer) {
+  if (mode === 'quiz') {
+    if (phase !== 'feedback' || !answer) return null;
+    return { kind: answer.actual === null ? 'skipped' : answer.correct ? 'correct' : 'wrong', actual: answer.actual, target: answer.target };
+  }
+  return resultId ? { kind: 'recognized', actual: resultId, target: null } : null;
+}

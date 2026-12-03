@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QuizSession, ReleaseGate } from '../docs/quiz.js';
+import { QuizSession, ReleaseGate, cameraFeedback } from '../docs/quiz.js';
 const ids = ['A', 'B', 'I', 'L', 'Y', 'ILY'];
 
 test('a round has five distinct supported signs without changing the source pool', () => {
@@ -40,4 +40,18 @@ test('a new question cannot consume a hand still held from the previous task', (
   assert.equal(release.update(0, 900), true);
   assert.equal(release.update(1, 1000), true);
   release.reset(); assert.equal(release.update(1, 1100), false);
+});
+
+test('camera overlay hides predictions until the quiz answer is committed', () => {
+  const old = { target: 'A', actual: 'B', correct: false };
+  assert.equal(cameraFeedback('quiz', 'question', 'B', old), null);
+  assert.equal(cameraFeedback('quiz', 'idle', 'B', old), null);
+  assert.equal(cameraFeedback('quiz', 'done', 'B', old), null);
+  assert.deepEqual(cameraFeedback('quiz', 'feedback', 'B', old), { kind: 'wrong', target: 'A', actual: 'B' });
+  assert.deepEqual(cameraFeedback('learn', 'idle', 'ILY'), { kind: 'recognized', target: null, actual: 'ILY' });
+  assert.equal(cameraFeedback('learn', 'idle', null), null);
+});
+test('camera overlay distinguishes correct answers from skips', () => {
+  assert.equal(cameraFeedback('quiz', 'feedback', 'A', { target: 'A', actual: 'A', correct: true }).kind, 'correct');
+  assert.deepEqual(cameraFeedback('quiz', 'feedback', null, { target: 'A', actual: null, correct: false }), { kind: 'skipped', target: 'A', actual: null });
 });
