@@ -1,12 +1,14 @@
 import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=31';
-import { translate, label } from './i18n.js?v=44';
+import { translate, label } from './i18n.js?v=46';
+import { withDeadline, cameraErrorKey } from './camera.js?v=46';
 import { QuizSession, ReleaseGate, cameraFeedback } from './quiz.js?v=43';
 import { ClipPlayer, audioPath } from './audio.js?v=31';
-import { loadVision } from './vision.js?v=30';
+import { loadVision, resetVision } from './vision.js?v=46';
 const $ = id => document.getElementById(id), gate = new HoldGate();
 const video = $('video'), canvas = $('overlay'), context = canvas.getContext('2d');
 let lang = 'kk', selected = 'A', resultId = null, statusKey = 'off', hintKey = 'ready', hintVars = {}, errorKey = null, speechKey = null, cameraKey = 'cameraTag', trackingKey = 'framing';
 let active = false, busy = false, generation = 0, facing = 'user', stream, raf, vision, model, lastFrame = -1, lastTime = 0, timestamp = 0;
+let cameraExplained = false, pendingCameraAction = null, noHandSince = null, lastVideoAt = 0;
 try { const saved = localStorage.getItem('zhest-language'); if (['kk', 'ru', 'en'].includes(saved)) lang = saved; } catch {}
 const t = (key, vars) => translate(lang, key, vars);
 const clip = new ClipPlayer($('speechAudio'));
@@ -46,7 +48,8 @@ function renderState() {
   $('status').textContent = t(statusKey); $('status').classList.toggle('live', active);
   const hidePrediction = mode === 'quiz' && quiz.phase === 'question' && ['hold', 'held'].includes(hintKey);
   $('hint').textContent = hidePrediction ? t('step3') : t(hintKey, hintKey === 'hold' ? { label: label(lang, hintVars.id) } : hintVars);
-  $('start').textContent = t(active ? 'stop' : 'start'); $('flip').textContent = '↻ ' + t('flip'); $('flip').setAttribute('aria-label', t('flipLabel'));
+  $('start').textContent = t(active ? 'stop' : busy ? 'starting' : errorKey ? 'retryCamera' : 'start'); $('start').disabled = busy; $('cancelStart').hidden = !busy;
+  $('flip').textContent = '↻ ' + t('flip'); $('flip').setAttribute('aria-label', t('flipLabel'));
   $('cameraTag').textContent = t(cameraKey); $('tracking').textContent = t(trackingKey);
   $('error').textContent = errorKey ? t(errorKey) : ''; $('error').hidden = !errorKey;
   $('speechNotice').textContent = speechKey ? t(speechKey) : '';
@@ -118,9 +121,22 @@ function setMode(next) {
   renderQuiz(); renderState(); renderExample();
 }
 function beginQuiz() {
+  if (!active && !busy) { requestCamera(() => { startQuizRound(); speak('voiceOn'); startCamera(); }); return; }
+  startQuizRound();
+}
+function startQuizRound() {
   quiz.start(); clearResult(); selected = quiz.target; hintKey = 'quizRelease';
   renderQuiz(); renderExample(); renderState(); $('quizPrompt').focus({ preventScroll: true });
-  if (!active && !busy) { speak('voiceOn'); startCamera(); }
+}
+function requestCamera(action) {
+  if (cameraExplained) { action(); return; }
+  pendingCameraAction = action;
+  const dialog = $('cameraIntro');
+  if (!dialog.open) { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', ''); }
+}
+function closeCameraIntro() {
+  const dialog = $('cameraIntro');
+  if (dialog.close) dialog.close(); else dialog.removeAttribute('open');
 }
 function pulseHeart() {
   const heart = document.querySelector('.brand-heart');
@@ -176,44 +192,56 @@ function emit(id) {
 }
 function progress(value) { $('holdFill').style.width = `${Math.round(value * 100)}%`; $('holdTrack').setAttribute('aria-valuenow', Math.round(value * 100)); }
 function stopCamera() {
-  generation++; active = false; cancelAnimationFrame(raf); stream?.getTracks().forEach(track => track.stop()); stream = null; video.srcObject = null;
+  generation++; active = false; busy = false; cancelAnimationFrame(raf); stream?.getTracks().forEach(track => track.stop()); stream = null; video.srcObject = null;
   gate.reset(); release.reset(); progress(0); context.clearRect(0, 0, canvas.width, canvas.height); $('placeholder').hidden = false; $('flip').disabled = true;
   statusKey = 'off'; hintKey = 'ready'; hintVars = {}; trackingKey = 'framing'; renderState();
 }
 async function startCamera() {
   if (busy) return;
-  busy = true; $('start').disabled = true; errorKey = null; statusKey = 'allow'; renderState(); const token = ++generation; let pending;
+  busy = true; errorKey = null; statusKey = 'allow'; hintKey = 'permissionHint'; renderState(); const token = ++generation; let pending, stage = 'permission';
   try {
     if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'InsecureContext' });
-    pending = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    const request = navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    request.then(candidate => { if (token !== generation) candidate.getTracks().forEach(track => track.stop()); }, () => {});
+    pending = await withDeadline(request, 45000, 'PermissionTimeout');
     if (token !== generation) { pending.getTracks().forEach(track => track.stop()); return; }
-    stream = pending; video.srcObject = stream; await video.play(); $('placeholder').hidden = true;
+    stream = pending; video.srcObject = stream; stage = 'video'; statusKey = 'videoStarting'; hintKey = 'videoStartingHint'; renderState();
+    await withDeadline(video.play(), 12000, 'VideoTimeout');
+    if (token !== generation) return;
+    $('placeholder').hidden = true;
     const actual = stream.getVideoTracks()[0].getSettings().facingMode; $('viewfinder').classList.toggle('mirrored', actual !== 'environment');
-    cameraKey = actual === 'environment' ? 'back' : actual === 'user' ? 'front' : 'webcam'; statusKey = 'loading'; renderState();
-    ({ vision, model } = await loadVision()); if (token !== generation) return;
-    active = true; lastFrame = -1; lastTime = 0; gate.reset(); statusKey = 'on'; hintKey = 'noHand'; renderState(); $('flip').disabled = false;
+    cameraKey = actual === 'environment' ? 'back' : actual === 'user' ? 'front' : 'webcam'; stage = 'model'; statusKey = 'loading'; hintKey = 'loadingHint'; renderState();
+    const loaded = await withDeadline(loadVision(), 45000, 'ModelTimeout'); if (token !== generation) return;
+    ({ vision, model } = loaded);
+    stream.getVideoTracks()[0].addEventListener('ended', () => { if (token === generation) { stopCamera(); errorKey = 'cameraEnded'; renderState(); } }, { once: true });
+    active = true; busy = false; lastFrame = -1; lastTime = 0; noHandSince = null; lastVideoAt = performance.now(); gate.reset(); statusKey = 'on'; hintKey = 'noHand'; renderState(); $('flip').disabled = false;
     raf = requestAnimationFrame(tick);
   } catch (failure) {
     pending?.getTracks().forEach(track => track.stop()); if (token !== generation) return;
-    stopCamera(); errorKey = ({ NotAllowedError: 'denied', NotFoundError: 'missing', NotReadableError: 'occupied', InsecureContext: 'secure' })[failure.name] || 'loadError'; renderState();
-  } finally { busy = false; $('start').disabled = false; }
+    if (stage === 'model') { resetVision(); model = null; vision = null; }
+    if (failure.name === 'NotAllowedError' || failure.name === 'SecurityError') cameraExplained = false;
+    stopCamera(); errorKey = cameraErrorKey(failure, stage); renderState();
+  } finally { if (token === generation) { busy = false; renderState(); } }
 }
 function tick(now) {
   if (!active) return;
+  if (video.readyState >= 2 && video.currentTime !== lastFrame) lastVideoAt = now;
+  else if (now - lastVideoAt > 12000) { stopCamera(); errorKey = 'videoError'; renderState(); return; }
   if (video.readyState >= 2 && video.currentTime !== lastFrame && now - lastTime >= 90) {
     lastFrame = video.currentTime; lastTime = now;
     try {
       timestamp = Math.max(now, timestamp + 1); const result = model.recognizeForVideo(video, timestamp); draw(result.landmarks || []);
       const id = selectSign(result), count = result.landmarks?.length || 0;
+      if (count) noHandSince = null; else if (noHandSince === null) noHandSince = now;
       trackingKey = count ? 'seen' : 'framing';
       if (mode === 'quiz' && (quiz.phase !== 'question' || !release.update(count, now))) {
         gate.reset(); progress(0); hintKey = quiz.phase === 'question' ? 'quizRelease' : quiz.phase === 'idle' ? 'quizBeginHint' : 'quizContinue'; hintVars = {}; renderState();
       } else {
         const state = gate.update(id, now); progress(state.progress);
-        hintKey = state.held ? 'held' : id ? 'hold' : count > 1 ? 'twoHands' : count ? 'unknown' : 'noHand'; hintVars = { id };
+        hintKey = state.held ? 'held' : id ? 'hold' : count > 1 ? 'twoHands' : count ? 'unknown' : noHandSince !== null && now - noHandSince > 4000 ? 'noHandGuide' : 'noHand'; hintVars = { id };
         renderState(); if (state.confirmed) emit(state.confirmed);
       }
-    } catch { stopCamera(); errorKey = 'interrupted'; renderState(); return; }
+    } catch { stopCamera(); resetVision(true); model = null; vision = null; errorKey = 'interrupted'; renderState(); return; }
   }
   raf = requestAnimationFrame(tick);
 }
@@ -224,7 +252,11 @@ function draw(hands) {
     for (const p of points) { context.beginPath(); context.arc(p.x * canvas.width, p.y * canvas.height, 3.3, 0, Math.PI * 2); context.fill(); }
   }
 }
-$('start').addEventListener('click', () => { if (active) { stopCamera(); stopSpeech(); } else { speak('voiceOn'); startCamera(); } });
+$('start').addEventListener('click', () => { if (active) { stopCamera(); stopSpeech(); } else requestCamera(() => { speak('voiceOn'); startCamera(); }); });
+$('cancelStart').addEventListener('click', () => { stopCamera(); stopSpeech(); });
+$('cameraContinue').addEventListener('click', () => { const action = pendingCameraAction; pendingCameraAction = null; cameraExplained = true; closeCameraIntro(); action?.(); });
+$('cameraWithout').addEventListener('click', () => { pendingCameraAction = null; closeCameraIntro(); });
+$('cameraIntro').addEventListener('cancel', () => { pendingCameraAction = null; });
 $('flip').addEventListener('click', () => { if (busy || !active) return; stopCamera(); facing = facing === 'user' ? 'environment' : 'user'; startCamera(); });
 $('repeat').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else if (resultId) speak(resultId); });
 $('cameraRepeat').addEventListener('click', () => { if (!$('sound').checked) { speechKey = 'enableVoice'; renderState(); } else if (resultId) speak(resultId); });
