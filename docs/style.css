@@ -28,3 +28,5 @@ footer{align-items:flex-start;padding-top:30px;padding-bottom:34px}.footer-title
 .camera-result{background:#29143b}.viewfinder.has-result .placeholder h3,.viewfinder.has-result .placeholder p{visibility:hidden}@media(max-width:650px){.quiz-panel .quiz-feedback{display:none}}
 
 .hero-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.hero-actions .secondary{background:transparent}@media(max-width:650px){.hero-actions a{flex:1 1 140px;padding:12px 14px;font-size:.85rem;text-align:center}}
+
+.hero-signs-link{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:6px 0;color:#643990;font-size:1rem;font-weight:650;text-decoration:none}.hero-signs-link>span:last-child{font-size:1.4rem;line-height:1}.hero-signs-link:hover>span:first-child,.hero-signs-link:focus-visible>span:first-child{text-decoration:underline;text-underline-offset:5px}
