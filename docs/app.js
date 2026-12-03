@@ -1,5 +1,5 @@
 import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=31';
-import { translate, label } from './i18n.js?v=40';
+import { translate, label } from './i18n.js?v=42';
 import { QuizSession, ReleaseGate } from './quiz.js?v=40';
 import { ClipPlayer, audioPath } from './audio.js?v=31';
 import { loadVision } from './vision.js?v=30';
