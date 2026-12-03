@@ -1,5 +1,5 @@
 import { SIGNS, SOURCE, selectSign, HoldGate } from './alphabet.js?v=31';
-import { translate, label } from './i18n.js?v=43';
+import { translate, label } from './i18n.js?v=44';
 import { QuizSession, ReleaseGate, cameraFeedback } from './quiz.js?v=43';
 import { ClipPlayer, audioPath } from './audio.js?v=31';
 import { loadVision } from './vision.js?v=30';
@@ -245,6 +245,6 @@ $('quizNext').addEventListener('click', () => {
   if (quiz.phase === 'question') $('quizPrompt').focus({ preventScroll: true });
   else if (quiz.phase === 'done') { $('quizSummaryHeading').focus({ preventScroll: true }); $('quizSummary').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }); }
 });
-document.querySelector('nav a[href="#gestures"]').addEventListener('click', () => setMode('learn'));
+document.querySelectorAll('a[href="#gestures"]').forEach(link => link.addEventListener('click', () => setMode('learn')));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); stopSpeech(); } });
 window.addEventListener('pagehide', () => { stopCamera(); stopSpeech(); });

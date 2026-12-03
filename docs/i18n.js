@@ -70,6 +70,7 @@ export const TEXT = {
     overlayWrong: 'Көрсету керек еді:',
     overlaySkipped: 'Өткізілді',
     overlayActual: 'Камера таныды: {label}',
+    ctaSigns: 'Белгілерді көру',
   },
   ru: {
     title: 'От сердца к сердцу — дактильный алфавит', navPractice: 'Практика', navSigns: 'Знаки', navDay: 'О дне',
@@ -142,6 +143,7 @@ export const TEXT = {
     overlayWrong: 'Нужно было показать:',
     overlaySkipped: 'Пропущено',
     overlayActual: 'Камера распознала: {label}',
+    ctaSigns: 'Посмотреть знаки',
   },
   en: {
     title: 'From Heart to Heart — fingerspelling practice', navPractice: 'Practice', navSigns: 'Signs', navDay: 'About the day',
@@ -214,6 +216,7 @@ export const TEXT = {
     overlayWrong: 'The requested sign was:',
     overlaySkipped: 'Skipped',
     overlayActual: 'The camera recognized: {label}',
+    ctaSigns: 'View the signs',
   },
 };
 export function translate(lang, key, vars = {}) {
